@@ -1,0 +1,878 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Interactive Soft-Tissue Contact Simulation — Mass-Spring Model</title>
+<style>
+:root{color-scheme:dark;font-family:Inter,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+*{box-sizing:border-box}
+body{margin:0;background:#0b1220;color:#e5edf8}
+header{padding:18px 22px;border-bottom:1px solid #263449;display:flex;justify-content:space-between;gap:12px;align-items:center}
+h1{font-size:19px;margin:0}
+header p{margin:5px 0 0;color:#9fb0c6;font-size:12px}
+.tag{border:1px solid #315d56;color:#8ee3c0;padding:6px 10px;border-radius:20px;font-size:11px;white-space:nowrap}
+.layout{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:14px;padding:14px;max-width:1320px;margin:auto}
+.view{height:min(72vh,650px);min-height:430px;background:radial-gradient(ellipse at 50% 40%,#1b3550,#0d1728 70%);border:1px solid #263449;border-radius:12px;overflow:hidden;position:relative}
+canvas{display:block;width:100%;height:100%}
+.overlay{position:absolute;left:14px;top:12px;font-size:12px;color:#b9c9dc;background:#0b1220bb;padding:8px 10px;border-radius:7px;pointer-events:none}
+.panel{background:#111d2e;border:1px solid #263449;border-radius:12px;padding:16px}
+.panel h2{font-size:14px;margin:0 0 14px}
+.control{margin:18px 0}\n.coordinate-readout{background:#0b1524;border:1px solid #263449;border-radius:8px;padding:10px;margin:12px 0 16px}\n.coordinate-readout span{display:block;color:#8fa4bc;font-size:10px;margin-bottom:5px}\n.coordinate-readout strong{font-size:12px;color:#e5edf8;font-variant-numeric:tabular-nums}
+.control label{display:flex;justify-content:space-between;gap:8px;font-size:12px;color:#c5d2e2;margin-bottom:8px}
+input[type=range]{width:100%;accent-color:#58d6b1}
+button{background:#1d8b72;color:white;border:0;border-radius:7px;padding:10px 12px;font-weight:600;cursor:pointer;margin:4px 4px 4px 0}
+button.secondary{background:#26384d;color:#dce8f5}
+.stats{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:18px}
+.stat{background:#0b1524;padding:10px;border-radius:8px;min-width:0}
+.stat small{display:block;color:#8fa4bc;font-size:10px}
+.stat strong{font-size:16px}
+.note{font-size:11px;color:#9fb0c6;line-height:1.5;margin-top:16px}
+.chart-wrap{margin-top:16px;background:#0b1524;border-radius:8px;padding:10px}
+.chart-wrap h3{font-size:11px;color:#c5d2e2;margin:0 0 7px;font-weight:600}
+#displacementChart{display:block;width:100%;height:130px}
+.chart-caption{font-size:10px;color:#8fa4bc;margin-top:5px}
+.legend{display:flex;gap:14px;flex-wrap:wrap;font-size:11px;color:#aabbd0;margin:10px 3px}
+.dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:5px}
+.footer{max-width:1320px;margin:0 auto;padding:0 16px 18px;color:#8296ad;font-size:11px}
+@media(max-width:850px){.layout{grid-template-columns:1fr}.view{height:55vh;min-height:350px}header{align-items:flex-start;flex-direction:column}}
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>Interactive Soft-Tissue Contact Simulation</h1>
+    <p>Mass-spring tissue model</p>
+  </div>
+</header>
+
+<main class="layout">
+  <section>
+    <div class="view" id="view">
+      <div class="overlay">Scroll to zoom</div>
+    </div>
+    <div class="legend">
+      <span><i class="dot" style="background:#46c7a2"></i>Deformable tissue mesh</span>
+      <span><i class="dot" style="background:#ffb45e"></i>Instrument tip (spherical)</span>
+      <span><i class="dot" style="background:#f06d76"></i>Contact indicator</span>
+    </div>
+  </section>
+
+  <aside class="panel">
+    <h2>Controls</h2>
+    <div class="control">
+      <label>Instrument centre Z <b id="posv">0.300</b></label>
+      <input id="position" type="range" min="-0.18" max="0.65" step="0.005" value="0.30">
+    </div>
+    <div class="coordinate-readout">
+      <span>Instrument centre</span>
+      <strong id="instrumentCoords">X 0.000&nbsp;&nbsp; Y 0.000&nbsp;&nbsp; Z 0.300</strong>
+    </div>
+
+    <div class="control">
+      <label>Contact stiffness <b id="contactStiffv">180</b></label>
+      <input id="contactStiff" type="range" min="40" max="500" step="5" value="180">
+    </div>
+    <div class="control">
+      <label>Spring stiffness <b id="springStiffv">35</b></label>
+      <input id="springStiff" type="range" min="10" max="100" step="1" value="35">
+    </div>
+    <div class="control">
+      <label>Spring damping <b id="dampingv">0.35</b></label>
+      <input id="damping" type="range" min="0.05" max="1.5" step="0.05" value="0.35">
+    </div>
+    <div class="control">
+      <label>Nodal viscous damping <b id="nodalDampingv">0.25</b></label>
+      <input id="nodalDamping" type="range" min="0" max="3" step="0.05" value="0.25">
+    </div>
+
+    <button id="animate">Animate gradual contact</button>
+    <button class="secondary" id="reset">Reset</button>
+
+    <div class="stats">
+      <div class="stat"><small>CONTACT STATE</small><strong id="state">No contact</strong></div>
+      <div class="stat"><small>PENETRATION</small><strong id="penetration">0.000</strong></div>
+      <div class="stat"><small>CONTACT FORCE (MODEL UNITS)</small><strong id="force">0.00</strong></div>
+      <div class="stat"><small>RENDER FPS</small><strong id="fps">—</strong></div>
+      <div class="stat"><small>PHYSICS UPDATE</small><strong id="physicsTime">— ms</strong></div>
+      <div class="stat"><small>CONTACT NODES</small><strong id="contactNodes">0</strong></div>
+      <div class="stat"><small>MAX DOWNWARD DISPLACEMENT</small><strong id="maxDisplacement">0.000</strong></div>
+      <div class="stat"><small>SPRING LINKS</small><strong id="springCount">—</strong></div>
+    </div>
+
+    <div class="chart-wrap">
+      <h3>Centre-node displacement versus time</h3>
+      <canvas id="displacementChart" width="600" height="180"></canvas>
+      <div class="chart-caption">Centre-node downward displacement along −Z · model length units</div>
+    </div>
+
+    <p class="note">
+      <b>Axes:</b> X = red, Y = green, Z = blue (vertical). Origin (0, 0, 0) is at the centre of the undeformed tissue.
+      <br><b>Colour:</b> darker teal = greater downward displacement along −Z.
+      <br><b>Model:</b> illustrative units; not clinically validated.
+    </p>
+  </aside>
+</main>
+
+<div class="footer">Educational prototype · Illustrative model units · Not clinically validated</div>
+
+<script type="module">
+import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
+
+const $ = (id) => document.getElementById(id);
+const host = $('view');
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x101d30);
+
+const camera = new THREE.PerspectiveCamera(42, host.clientWidth / host.clientHeight, 0.1, 100);
+camera.up.set(0, 0, 1);
+camera.position.set(0, -6.6, 3.8);
+camera.lookAt(0, 0, 0);
+
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+renderer.setSize(host.clientWidth, host.clientHeight);
+renderer.shadowMap.enabled = true;
+host.appendChild(renderer.domElement);
+
+scene.add(new THREE.HemisphereLight(0xbddcff, 0x243044, 2));
+const keyLight = new THREE.DirectionalLight(0xffffff, 2.1);
+keyLight.position.set(-3, 6, 4);
+scene.add(keyLight);
+
+const base = new THREE.Mesh(
+  new THREE.BoxGeometry(4.4, 3.2, 0.22),
+  new THREE.MeshStandardMaterial({ color: 0x26394d, roughness: 0.7 })
+);
+base.position.z = -0.42;
+scene.add(base);
+
+// -----------------------------------------------------------------------------
+// 1. Tissue discretisation: 45 x 45 nodes on a square reference surface in the XY plane; Z is vertical.
+// -----------------------------------------------------------------------------
+const N = 45;
+const tissueSize = 4;
+const spacing = tissueSize / (N - 1);
+const nodeCount = N * N;
+
+const geometry = new THREE.PlaneGeometry(tissueSize, tissueSize, N - 1, N - 1);
+const positionAttribute = geometry.attributes.position;
+const positions = positionAttribute.array;
+
+// Store the undeformed coordinates and dynamic state for each node.
+const restPositions = positions.slice();
+const velocities = new Float32Array(nodeCount * 3);
+const forces = new Float32Array(nodeCount * 3);
+const nodeMass = 0.025;
+
+// Fix all nodes along the outer perimeter.
+const fixed = new Uint8Array(nodeCount);
+function nodeIndex(row, col) { return row * N + col; }
+
+for (let row = 0; row < N; row++) {
+  for (let col = 0; col < N; col++) {
+    if (row === 0 || row === N - 1 || col === 0 || col === N - 1) {
+      fixed[nodeIndex(row, col)] = 1;
+    }
+  }
+}
+
+// Per-vertex colours make the deformation visible: deeper displacement = darker teal.
+const displacementColors = new Float32Array(nodeCount * 3);
+geometry.setAttribute('color', new THREE.BufferAttribute(displacementColors, 3));
+
+const tissueMaterial = new THREE.MeshStandardMaterial({
+  color: 0xffffff,
+  vertexColors: true,
+  wireframe: false,
+  side: THREE.DoubleSide,
+  roughness: 0.48,
+  metalness: 0.02
+});
+const tissue = new THREE.Mesh(geometry, tissueMaterial);
+scene.add(tissue);
+
+const wire = new THREE.Mesh(
+  geometry,
+  new THREE.MeshBasicMaterial({
+    color: 0xb5f7e5, wireframe: true, transparent: true, opacity: 0.30
+  })
+);
+scene.add(wire);
+
+// -----------------------------------------------------------------------------
+// 2. Build the spring network.
+// Each spring stores its two node indices and its original rest length.
+// We connect horizontal, vertical and both diagonal neighbours.
+// -----------------------------------------------------------------------------
+const springs = [];
+function addSpring(a, b) {
+  const ax = restPositions[3 * a];
+  const ay = restPositions[3 * a + 1];
+  const az = restPositions[3 * a + 2];
+  const bx = restPositions[3 * b];
+  const by = restPositions[3 * b + 1];
+  const bz = restPositions[3 * b + 2];
+
+  const dx = bx - ax;
+  const dy = by - ay;
+  const dz = bz - az;
+  const restLength = Math.sqrt(dx * dx + dy * dy + dz * dz);
+
+  springs.push({ a, b, restLength });
+}
+
+for (let row = 0; row < N; row++) {
+  for (let col = 0; col < N; col++) {
+    const a = nodeIndex(row, col);
+
+    if (col < N - 1) addSpring(a, nodeIndex(row, col + 1));       // horizontal
+    if (row < N - 1) addSpring(a, nodeIndex(row + 1, col));       // vertical
+
+    if (row < N - 1 && col < N - 1) {
+      addSpring(a, nodeIndex(row + 1, col + 1));                  // diagonal \
+    }
+    if (row < N - 1 && col > 0) {
+      addSpring(a, nodeIndex(row + 1, col - 1));                  // diagonal /
+    }
+  }
+}
+
+// -----------------------------------------------------------------------------
+// 3. Instrument and contact indicator.
+// -----------------------------------------------------------------------------
+const tipRadius = 0.16;
+const tip = new THREE.Mesh(
+  new THREE.SphereGeometry(tipRadius, 24, 16),
+  new THREE.MeshStandardMaterial({ color: 0xffae55, metalness: 0.35, roughness: 0.3 })
+);
+scene.add(tip);
+
+const shaft = new THREE.Mesh(
+  new THREE.CylinderGeometry(0.075, 0.11, 1.35, 20),
+  new THREE.MeshStandardMaterial({ color: 0xc2d0df, metalness: 0.75, roughness: 0.25 })
+);
+shaft.rotation.x = Math.PI / 2; // Cylinder's local Y-axis becomes world Z (up).
+scene.add(shaft);
+
+const contactIndicator = new THREE.Mesh(
+  new THREE.RingGeometry(0.12, 0.23, 40),
+  new THREE.MeshBasicMaterial({
+    color: 0xff6d72, side: THREE.DoubleSide, transparent: true, opacity: 0.9
+  })
+);
+contactIndicator.position.z = 0.006;
+scene.add(contactIndicator);
+
+const grid = new THREE.GridHelper(5, 20, 0x47617b, 0x26384c);
+grid.rotation.x = Math.PI / 2;
+grid.position.z = -0.29;
+scene.add(grid);
+
+/* Coordinate orientation marker.
+   The marker is placed beside the tissue for visibility.
+   The actual world origin remains (0, 0, 0) at the tissue centre. */
+const axesOrigin = new THREE.Vector3(-2.28, -1.78, -0.27);
+const axesLength = 0.48;
+const axes = new THREE.AxesHelper(axesLength);
+axes.position.copy(axesOrigin);
+scene.add(axes);
+
+function makeAxisLabel(letter, colour, position) {
+  const canvas = document.createElement('canvas');
+  canvas.width = 128;
+  canvas.height = 128;
+  const ctx = canvas.getContext('2d');
+  ctx.clearRect(0, 0, 128, 128);
+  ctx.fillStyle = colour;
+  ctx.font = 'bold 82px Arial';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(letter, 64, 66);
+
+  const texture = new THREE.CanvasTexture(canvas);
+  const sprite = new THREE.Sprite(
+    new THREE.SpriteMaterial({ map: texture, transparent: true, depthTest: false })
+  );
+  sprite.position.copy(position);
+  sprite.scale.set(0.20, 0.20, 0.20);
+  sprite.renderOrder = 10;
+  scene.add(sprite);
+  return sprite;
+}
+
+makeAxisLabel('X', '#ff5555', axesOrigin.clone().add(new THREE.Vector3(axesLength + 0.12, 0, 0)));
+makeAxisLabel('Y', '#55dd77', axesOrigin.clone().add(new THREE.Vector3(0, axesLength + 0.12, 0)));
+makeAxisLabel('Z', '#5599ff', axesOrigin.clone().add(new THREE.Vector3(0, 0, axesLength + 0.12)));
+
+// -----------------------------------------------------------------------------
+// 4. Simulation parameters and state.
+// -----------------------------------------------------------------------------
+let instrumentZ = 0.30;
+let contactStiffness = 180;
+let springStiffness = 35;
+let springDamping = 0.35;       // Axial damping inside each spring.
+let nodalDamping = 0.25;         // Additional drag proportional to each node's velocity.
+let animationEnabled = false;
+let animationTime = 0;
+
+const fixedTimeStep = 1 / 240;
+let timeAccumulator = 0;
+const contactRadius = 0.38;
+const contactFalloff = 0.16;
+
+// Centre node is exactly at the centre because N is odd.
+const centreNode = nodeIndex((N - 1) / 2, (N - 1) / 2);
+
+// -----------------------------------------------------------------------------
+// 5. Calculate internal spring forces using Hooke's law + axial damping.
+// The force pair is equal and opposite, preserving momentum internally.
+// -----------------------------------------------------------------------------
+function computeSpringForces() {
+  forces.fill(0);
+
+  for (let s = 0; s < springs.length; s++) {
+    const spring = springs[s];
+    const a = spring.a;
+    const b = spring.b;
+
+    const ia = 3 * a;
+    const ib = 3 * b;
+
+    const dx = positions[ib] - positions[ia];
+    const dy = positions[ib + 1] - positions[ia + 1];
+    const dz = positions[ib + 2] - positions[ia + 2];
+
+    const length = Math.sqrt(dx * dx + dy * dy + dz * dz);
+    if (length < 1e-9) continue;
+
+    const nx = dx / length;
+    const ny = dy / length;
+    const nz = dz / length;
+
+    const extension = length - spring.restLength;
+
+    const relativeVx = velocities[ib] - velocities[ia];
+    const relativeVy = velocities[ib + 1] - velocities[ia + 1];
+    const relativeVz = velocities[ib + 2] - velocities[ia + 2];
+
+    const relativeSpeed = relativeVx * nx + relativeVy * ny + relativeVz * nz;
+    const forceMagnitude = springStiffness * extension + springDamping * relativeSpeed;
+
+    const fx = forceMagnitude * nx;
+    const fy = forceMagnitude * ny;
+    const fz = forceMagnitude * nz;
+
+    forces[ia] += fx;
+    forces[ia + 1] += fy;
+    forces[ia + 2] += fz;
+
+    forces[ib] -= fx;
+    forces[ib + 1] -= fy;
+    forces[ib + 2] -= fz;
+  }
+}
+
+// -----------------------------------------------------------------------------
+// 6. Simplified vertical penalty contact between the spherical tip and
+// nearby deformed surface nodes. The force is distributed over overlapping
+// free nodes. This is not a full 3D surface-normal contact formulation.
+// -----------------------------------------------------------------------------
+function applyContactForce() {
+  // Test the actual deformed tissue surface against the lower hemisphere
+  // of the spherical instrument. This replaces the old centre-node-only test.
+  //
+  // For a sphere centred at (0, 0, instrumentZ), its lower surface is:
+  // z_tool(r) = instrumentZ - sqrt(R^2 - r^2).
+  //
+  // Positive overlap means the tissue node has entered the sphere.
+
+  const contactNodes = [];
+  let maximumPenetration = 0;
+  let overlapSum = 0;
+
+  for (let row = 0; row < N; row++) {
+    for (let col = 0; col < N; col++) {
+      const index = nodeIndex(row, col);
+      if (fixed[index]) continue;
+
+      const j = 3 * index;
+      const x = positions[j];
+      const y = positions[j + 1];
+      const r2 = x * x + y * y;
+
+      if (r2 >= tipRadius * tipRadius) continue;
+
+      const sphereHalfHeight = Math.sqrt(tipRadius * tipRadius - r2);
+      const sphereLowerSurfaceZ = instrumentZ - sphereHalfHeight;
+      const overlap = positions[j + 2] - sphereLowerSurfaceZ;
+
+      if (overlap > 0) {
+        contactNodes.push({ index, overlap });
+        overlapSum += overlap;
+        if (overlap > maximumPenetration) {
+          maximumPenetration = overlap;
+        }
+      }
+    }
+  }
+
+  if (contactNodes.length === 0 || overlapSum <= 0) {
+    return {
+      penetrationDepth: 0,
+      contactForce: 0,
+      contactNodeCount: 0
+    };
+  }
+
+  // Simplified penalty law: total force magnitude = k_contact * max overlap.
+  // Distribute that total over overlapping nodes in proportion to overlap.
+  // Force is vertical only; a full contact solver would use surface normals.
+  const contactForce = contactStiffness * maximumPenetration;
+
+  for (const item of contactNodes) {
+    const share = item.overlap / overlapSum;
+    const downwardForce = -contactForce * share;
+    forces[3 * item.index + 2] += downwardForce;
+  }
+
+  return {
+    penetrationDepth: maximumPenetration,
+    contactForce,
+    contactNodeCount: contactNodes.length
+  };
+}
+
+// -----------------------------------------------------------------------------
+// 7. Semi-implicit Euler integration.
+// First update velocity from acceleration, then update position from velocity.
+// -----------------------------------------------------------------------------
+function physicsStep() {
+  computeSpringForces();
+  const contact = applyContactForce();
+
+  // Nodal viscous drag: F_drag = -c_v * v.
+  // Unlike axial spring damping, this damps velocity in every direction,
+  // including out-of-plane motion of this initially flat tissue sheet.
+  if (nodalDamping > 0) {
+    for (let i = 0; i < nodeCount; i++) {
+      if (fixed[i]) continue;
+      const j = 3 * i;
+      forces[j]     -= nodalDamping * velocities[j];
+      forces[j + 1] -= nodalDamping * velocities[j + 1];
+      forces[j + 2] -= nodalDamping * velocities[j + 2];
+    }
+  }
+
+  for (let i = 0; i < nodeCount; i++) {
+    if (fixed[i]) {
+      velocities[3 * i] = 0;
+      velocities[3 * i + 1] = 0;
+      velocities[3 * i + 2] = 0;
+
+      positions[3 * i] = restPositions[3 * i];
+      positions[3 * i + 1] = restPositions[3 * i + 1];
+      positions[3 * i + 2] = restPositions[3 * i + 2];
+      continue;
+    }
+
+    const j = 3 * i;
+    const ax = forces[j] / nodeMass;
+    const ay = forces[j + 1] / nodeMass;
+    const az = forces[j + 2] / nodeMass;
+
+    // Semi-implicit Euler: v(n+1) first, then x(n+1).
+    velocities[j] += ax * fixedTimeStep;
+    velocities[j + 1] += ay * fixedTimeStep;
+    velocities[j + 2] += az * fixedTimeStep;
+
+    positions[j] += velocities[j] * fixedTimeStep;
+    positions[j + 1] += velocities[j + 1] * fixedTimeStep;
+    positions[j + 2] += velocities[j + 2] * fixedTimeStep;
+  }
+
+  return contact;
+}
+
+// -----------------------------------------------------------------------------
+// 8. UI and geometry update.
+// -----------------------------------------------------------------------------
+let lastContact = { penetrationDepth: 0, contactForce: 0, contactNodeCount: 0 };
+let lastPhysicsMs = 0;
+
+function updateDisplay() {
+  // Map each node's downward displacement to a colour.
+  // Undeformed nodes stay bright mint; strongly displaced nodes become dark teal.
+  const colourAttribute = geometry.attributes.color;
+  const maxVisibleDisplacement = 0.14;
+
+  const bright = new THREE.Color(0x43c9a7);
+  const dark = new THREE.Color(0x07506a);
+  const current = new THREE.Color();
+
+  for (let i = 0; i < nodeCount; i++) {
+    const j = 3 * i;
+    const downwardDisplacement = Math.max(0, restPositions[j + 2] - positions[j + 2]);
+    const t0 = Math.min(1, downwardDisplacement / maxVisibleDisplacement);
+    // Smooth transition avoids a harsh colour boundary.
+    const t = t0 * t0 * (3 - 2 * t0);
+
+    current.copy(bright).lerp(dark, t);
+    colourAttribute.setXYZ(i, current.r, current.g, current.b);
+  }
+
+  positionAttribute.needsUpdate = true;
+  colourAttribute.needsUpdate = true;
+  geometry.computeVertexNormals();
+
+  tip.position.set(0, 0, instrumentZ);
+  shaft.position.set(0, 0, instrumentZ + 0.78);
+  contactIndicator.visible = lastContact.penetrationDepth > 0.0001;
+
+  $('state').textContent = lastContact.penetrationDepth > 0.0001 ? 'In contact' : 'No contact';
+  $('state').style.color = lastContact.penetrationDepth > 0.0001 ? '#ff8b8f' : '#8ee3c0';
+  $('penetration').textContent = lastContact.penetrationDepth.toFixed(3);
+  $('force').textContent = lastContact.contactForce.toFixed(2);
+  $('posv').textContent = instrumentZ.toFixed(3);
+  $('instrumentCoords').textContent =
+    `X 0.000   Y 0.000   Z ${instrumentZ.toFixed(3)}`;
+  $('contactStiffv').textContent = String(contactStiffness);
+  $('springStiffv').textContent = String(springStiffness);
+  $('dampingv').textContent = springDamping.toFixed(2);
+  $('nodalDampingv').textContent = nodalDamping.toFixed(2);
+  $('physicsTime').textContent = lastPhysicsMs.toFixed(2) + ' ms';
+  $('contactNodes').textContent = String(lastContact.contactNodeCount || 0);
+
+  let maximumDownwardDisplacement = 0;
+  for (let i = 0; i < nodeCount; i++) {
+    const j = 3 * i;
+    const displacement = restPositions[j + 2] - positions[j + 2];
+    if (displacement > maximumDownwardDisplacement) {
+      maximumDownwardDisplacement = displacement;
+    }
+  }
+  $('maxDisplacement').textContent = maximumDownwardDisplacement.toFixed(3);
+}
+
+// -----------------------------------------------------------------------------
+// Centre-node displacement history. Positive values mean downward movement along −Z along −Z.
+// This is a measurement of one node, not a full-field wave measurement.
+// -----------------------------------------------------------------------------
+const chartCanvas = $('displacementChart');
+const chartContext = chartCanvas.getContext('2d');
+const displacementHistory = [];
+const chartWindowSeconds = 6.0;
+let chartSampleClock = 0;
+const chartSampleInterval = 1 / 30;
+let simulationClock = 0;
+
+function recordCentreDisplacement() {
+  const centreZ = positions[3 * centreNode + 2];
+  const downwardDisplacement = restPositions[3 * centreNode + 2] - centreZ;
+
+  displacementHistory.push({
+    time: simulationClock,
+    displacement: downwardDisplacement
+  });
+
+  while (
+    displacementHistory.length > 1 &&
+    displacementHistory[0].time < simulationClock - chartWindowSeconds
+  ) {
+    displacementHistory.shift();
+  }
+}
+
+function drawDisplacementChart() {
+  const ctx = chartContext;
+  const width = chartCanvas.width;
+  const height = chartCanvas.height;
+  const left = 48;
+  const right = 12;
+  const top = 12;
+  const bottom = 30;
+  const plotWidth = width - left - right;
+  const plotHeight = height - top - bottom;
+
+  ctx.clearRect(0, 0, width, height);
+  ctx.fillStyle = '#0b1524';
+  ctx.fillRect(0, 0, width, height);
+
+  const visible = displacementHistory;
+  let maxAbs = 0.02;
+  for (const point of visible) {
+    maxAbs = Math.max(maxAbs, Math.abs(point.displacement));
+  }
+  maxAbs *= 1.15;
+
+  // Horizontal zero line and subtle grid.
+  ctx.strokeStyle = '#30445a';
+  ctx.lineWidth = 1;
+  for (let k = 0; k <= 4; k++) {
+    const y = top + (plotHeight * k / 4);
+    ctx.beginPath();
+    ctx.moveTo(left, y);
+    ctx.lineTo(width - right, y);
+    ctx.stroke();
+  }
+
+  const x0 = simulationClock - chartWindowSeconds;
+  const x1 = simulationClock;
+  const mapX = t => left + ((t - x0) / chartWindowSeconds) * plotWidth;
+  const mapY = d => top + plotHeight * (0.5 - d / (2 * maxAbs));
+
+  ctx.strokeStyle = '#58d6b1';
+  ctx.lineWidth = 2.5;
+  ctx.beginPath();
+
+  let started = false;
+  for (const point of visible) {
+    const x = mapX(point.time);
+    const y = mapY(point.displacement);
+    if (!started) {
+      ctx.moveTo(x, y);
+      started = true;
+    } else {
+      ctx.lineTo(x, y);
+    }
+  }
+  if (started) ctx.stroke();
+
+  ctx.fillStyle = '#9fb0c6';
+  ctx.font = '12px system-ui, sans-serif';
+  ctx.textAlign = 'right';
+  ctx.fillText('+' + maxAbs.toFixed(3), left - 7, top + 4);
+  ctx.fillText('0', left - 7, top + plotHeight / 2 + 4);
+  ctx.fillText('-' + maxAbs.toFixed(3), left - 7, top + plotHeight + 4);
+  ctx.textAlign = 'left';
+  ctx.fillText('-6 s', left, height - 8);
+  ctx.textAlign = 'right';
+  ctx.fillText('now', width - right, height - 8);
+}
+
+function resetSimulation() {
+  animationEnabled = false;
+  animationTime = 0;
+  instrumentZ = 0.30
+  timeAccumulator = 0;
+  simulationClock = 0;
+  chartSampleClock = 0;
+  displacementHistory.length = 0;
+
+  positions.set(restPositions);
+  velocities.fill(0);
+  forces.fill(0);
+
+  $('position').value = '0.30';
+  lastContact = { penetrationDepth: 0, contactForce: 0, contactNodeCount: 0 };
+  updateDisplay();
+}
+
+$('position').addEventListener('input', (event) => {
+  animationEnabled = false;
+  instrumentZ = Number(event.target.value);
+});
+
+$('contactStiff').addEventListener('input', (event) => {
+  contactStiffness = Number(event.target.value);
+  updateDisplay();
+});
+
+$('springStiff').addEventListener('input', (event) => {
+  springStiffness = Number(event.target.value);
+});
+
+$('damping').addEventListener('input', (event) => {
+  springDamping = Number(event.target.value);
+});
+
+$('nodalDamping').addEventListener('input', (event) => {
+  nodalDamping = Number(event.target.value);
+  updateDisplay();
+});
+
+$('reset').addEventListener('click', resetSimulation);
+
+$('animate').addEventListener('click', () => {
+  animationEnabled = true;
+  animationTime = 0;
+  instrumentZ = 0.30
+  $('position').value = '0.30';
+});
+
+// -----------------------------------------------------------------------------
+// 9. Mouse camera controls.
+// -----------------------------------------------------------------------------
+// Full spherical camera orbit around the tissue origin with Z as the up axis.
+// Horizontal drag changes azimuth; vertical drag changes elevation.
+let pointerDown = false;
+let previousPointerX = 0;
+let previousPointerY = 0;
+
+const cameraTarget = new THREE.Vector3(0, 0, 0);
+const cameraOffset = camera.position.clone().sub(cameraTarget);
+
+let cameraRadius = cameraOffset.length();
+let cameraAzimuth = Math.atan2(cameraOffset.y, cameraOffset.x);
+let cameraPolar = Math.acos(
+  THREE.MathUtils.clamp(cameraOffset.z / cameraRadius, -1, 1)
+);
+
+const minCameraRadius = 4.5;
+const maxCameraRadius = 14.0;
+
+function updateOrbitCamera() {
+  const sinPolar = Math.sin(cameraPolar);
+
+  camera.position.set(
+    cameraTarget.x + cameraRadius * sinPolar * Math.cos(cameraAzimuth),
+    cameraTarget.y + cameraRadius * sinPolar * Math.sin(cameraAzimuth),
+    cameraTarget.z + cameraRadius * Math.cos(cameraPolar)
+  );
+
+  camera.up.set(0, 0, 1);
+  camera.lookAt(cameraTarget);
+}
+
+renderer.domElement.style.touchAction = 'none';
+
+renderer.domElement.addEventListener('pointerdown', (event) => {
+  pointerDown = true;
+  previousPointerX = event.clientX;
+  previousPointerY = event.clientY;
+  renderer.domElement.setPointerCapture(event.pointerId);
+});
+
+renderer.domElement.addEventListener('pointerup', () => {
+  pointerDown = false;
+});
+
+renderer.domElement.addEventListener('pointercancel', () => {
+  pointerDown = false;
+});
+
+renderer.domElement.addEventListener('pointermove', (event) => {
+  if (!pointerDown) return;
+
+  const deltaX = event.clientX - previousPointerX;
+  const deltaY = event.clientY - previousPointerY;
+
+  cameraAzimuth -= deltaX * 0.008;
+  // Invert vertical orbit direction so the scene follows the cursor:
+  // dragging down tilts the view downward; dragging up tilts it upward.
+  cameraPolar = THREE.MathUtils.clamp(
+    cameraPolar - deltaY * 0.008,
+    0.12,
+    Math.PI - 0.12
+  );
+
+  previousPointerX = event.clientX;
+  previousPointerY = event.clientY;
+
+  updateOrbitCamera();
+});
+
+renderer.domElement.addEventListener('wheel', (event) => {
+  event.preventDefault();
+
+  const zoomFactor = event.deltaY > 0 ? 1.08 : 0.92;
+  cameraRadius = THREE.MathUtils.clamp(
+    cameraRadius * zoomFactor,
+    minCameraRadius,
+    maxCameraRadius
+  );
+
+  updateOrbitCamera();
+}, { passive: false });
+
+// Apply the initial camera orientation.
+updateOrbitCamera();
+
+// -----------------------------------------------------------------------------
+// 10. Main loop: fixed physics steps, separate rendering, FPS and physics timing.
+// -----------------------------------------------------------------------------
+let previousFrameTime = performance.now();
+let frameCounter = 0;
+let lastFpsTime = previousFrameTime;
+
+function frame(now) {
+  requestAnimationFrame(frame);
+
+  const frameDt = Math.min((now - previousFrameTime) / 1000, 0.05);
+  previousFrameTime = now;
+
+  if (animationEnabled) {
+    // One 4-second cycle:
+    // 1.5 s smooth press, 0.5 s hold, 1.5 s smooth release, 0.5 s rest.
+    const cycleTime = 4.0;
+    const startZ = 0.30;
+    const pressedZ = -0.18;
+
+    animationTime += frameDt;
+    const updatedT = animationTime % cycleTime;
+
+    if (updatedT < 1.5) {
+      const s = smoothStep01(updatedT / 1.5);
+      instrumentZ = startZ + (pressedZ - startZ) * s;
+    } else if (updatedT < 2.0) {
+      instrumentZ = pressedZ;
+    } else if (updatedT < 3.5) {
+      const s = smoothStep01((updatedT - 2.0) / 1.5);
+      instrumentZ = pressedZ + (startZ - pressedZ) * s;
+    } else {
+      instrumentZ = startZ;
+    }
+
+    $('position').value = String(instrumentZ);
+  }
+
+  timeAccumulator += frameDt;
+  const physicsStart = performance.now();
+  let steps = 0;
+
+  while (timeAccumulator >= fixedTimeStep && steps < 12) {
+    lastContact = physicsStep();
+    timeAccumulator -= fixedTimeStep;
+    simulationClock += fixedTimeStep;
+    chartSampleClock += fixedTimeStep;
+    steps++;
+  }
+
+  lastPhysicsMs = performance.now() - physicsStart;
+  updateDisplay();
+
+  if (chartSampleClock >= chartSampleInterval) {
+    chartSampleClock %= chartSampleInterval;
+    recordCentreDisplacement();
+    drawDisplacementChart();
+  }
+
+  // Camera position is updated by the orbit controls above.
+  renderer.render(scene, camera);
+
+  frameCounter++;
+  const elapsed = now - lastFpsTime;
+  if (elapsed >= 1000) {
+    $('fps').textContent = String(Math.round(frameCounter * 1000 / elapsed));
+    frameCounter = 0;
+    lastFpsTime = now;
+  }
+}
+
+$('springCount').textContent = springs.length.toLocaleString();
+recordCentreDisplacement();
+drawDisplacementChart();
+updateDisplay();
+
+const resizeObserver = new ResizeObserver(() => {
+  camera.aspect = host.clientWidth / host.clientHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(host.clientWidth, host.clientHeight);
+});
+resizeObserver.observe(host);
+
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
