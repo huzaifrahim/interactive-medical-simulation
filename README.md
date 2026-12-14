@@ -1,39 +1,51 @@
 # Interactive Soft-Tissue Contact Simulation
 
-A small browser-based 3D engineering prototype demonstrating contact detection, local surface deformation, a simplified spring-based force estimate, and interactive visualisation.
+A browser-based 3D simulation of an instrument interacting with a deformable surface.
+
+The tissue is represented by a 45 × 45 grid of nodes connected by springs. Each node has a mass and can move in three dimensions.
+
+When the spherical instrument touches the surface, contact is detected and a penalty force is applied to the affected nodes. The spring network transfers the deformation to neighbouring nodes.
+
+The model includes spring stiffness, spring damping and nodal viscous damping. The equations of motion are solved using semi-implicit Euler integration.
 
 ## Run
 
-1. Open `index.html` in a modern browser with an internet connection (Three.js is loaded from jsDelivr).
-2. Drag the scene to rotate and scroll to zoom.
-3. Move the instrument using the position slider, or select **Animate contact**.
-4. Change stiffness and damping to explore the model response.
+Open `index.html` in a modern browser with an internet connection.
 
-If the browser blocks ES modules when opening a local file, run a local static server from this folder:
+If needed, start a local server in the project folder:
 
 ```bash
 python3 -m http.server 8000
 ```
 
-Then open http://localhost:8000.
+Open http://localhost:8000.
 
-## Model and limitations
+## Model
 
-The surface is a discretised plane. A local Gaussian displacement is applied around the instrument contact point. Contact is detected using a simple penetration threshold, and the displayed force is estimated with a linear spring relation `F = k * indentation`.
+- 2,025 nodes arranged in a 45 × 45 grid.
+- Horizontal, vertical and diagonal spring connections.
+- Fixed outer boundary nodes.
+- Spherical instrument tip.
+- Simplified penalty-based contact detection.
+- Spring forces calculated using Hooke's law and axial damping.
+- Additional nodal viscous damping.
+- Semi-implicit Euler time integration.
 
-This is deliberately a conceptual prototype. It is **not** a finite-element solver, validated tissue constitutive model, haptic interface, clinical simulator, or actual AR/VR application. It is intended to demonstrate transferable software and simulation concepts only.
+## Controls and measurements
 
-## Skills demonstrated
+The instrument position, contact stiffness, spring stiffness and damping can be adjusted interactively.
 
-- 3D geometry and interactive visualisation
-- Simple contact-state detection
-- Deformation of a discretised surface
-- Parameterised force estimation
-- Real-time update loop and performance display
+The simulation displays contact state, penetration depth, contact force, number of contact nodes, maximum downward displacement, rendering FPS and physics update time.
 
-## Suggested next steps
+A graph shows the centre-node displacement over time.
 
-- Replace the illustrative displacement with a physically derived deformable-body model.
-- Add mesh-based collision detection and a verification test suite.
-- Separate simulation update and rendering loops.
-- Integrate OpenXR and a supported headset if actual VR is required.
+## Technologies
+
+- JavaScript
+- Three.js
+- HTML and CSS
+- WebGL
+
+## Limitations
+
+This is an educational engineering prototype using illustrative model units. The contact model is simplified and only calculates vertical contact forces. It is not a full FEM solver, a validated biological tissue model or a clinically validated simulator. No actual haptic device or VR headset is connected.
