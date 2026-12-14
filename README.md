@@ -5,7 +5,7 @@
 
 A browser-based 3D simulation of an instrument interacting with a deformable surface.
 
-[View the source code](https://github.com/huzaifrahim/interactive-medical-simulation)
+[View the source code](https://github.com/huzaifrahim/interactive-medical-simulation/blob/main/index.html?utm_source)
 
 
 # Interactive Soft-Tissue Contact Simulation
