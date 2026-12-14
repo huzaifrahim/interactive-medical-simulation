@@ -2,6 +2,7 @@
 # Interactive Soft-Tissue Contact Simulation
 
 ## [▶  Open Live Simulation](https://huzaifrahim.github.io/interactive-medical-simulation/)
+![Interactive Soft-Tissue Contact Simulation](simulation-screenshot.webp)
 
 A browser-based 3D simulation of an instrument interacting with a deformable surface.
 
