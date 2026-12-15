@@ -4,6 +4,12 @@
 ## [▶  Open Live Simulation](https://huzaifrahim.github.io/interactive-medical-simulation/)
 ![Interactive Soft-Tissue Contact Simulation](simulation-screenshot.webp)
 
+## Video Demonstration
+
+[![Watch the simulation demonstration](https://img.youtube.com/vi/u7nPtCj2wrQ/maxresdefault.jpg)](https://www.youtube.com/watch?v=u7nPtCj2wrQ)
+
+[Watch the video on YouTube](https://www.youtube.com/watch?v=u7nPtCj2wrQ)
+
 A browser-based 3D simulation of an instrument interacting with a deformable surface.
 
 [View the source code](https://github.com/huzaifrahim/interactive-medical-simulation/blob/main/index.html?utm_source)
